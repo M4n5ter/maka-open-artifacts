@@ -1,0 +1,286 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  buildHelloParams,
+  buildMakaSampleInput,
+  buildWakeDelivery,
+  canonicalArtifactUrl,
+  classifySampleError,
+  createLineParser,
+  extractArtifactId,
+  mapMakaModelChoices,
+  mapMakaSampleOutput,
+  mapSendResultToWakeStatus,
+  normalizeArtifactsList,
+  normalizeToolDefinitions,
+  resolveCliCandidates,
+  resolvePickedBackend,
+  unwrapOperationReply,
+  unwrapToolCallResult,
+} from '../src/protocol.mjs';
+
+test('resolveCliCandidates respects cliPath overrides and npx fallback', () => {
+  assert.deepEqual(resolveCliCandidates({ cliPath: '/usr/local/bin/oa-custom' }), [
+    {
+      command: '/usr/local/bin/oa-custom',
+      args: ['harness', '--stdio', '--harness', 'maka'],
+      label: '/usr/local/bin/oa-custom',
+    },
+  ]);
+
+  assert.deepEqual(
+    resolveCliCandidates({ cliPath: '/tmp/mock-cli.mjs', extraArgs: ['--verbose'] }),
+    [
+      {
+        command: 'node',
+        args: ['/tmp/mock-cli.mjs', 'harness', '--stdio', '--harness', 'maka', '--verbose'],
+        label: 'node /tmp/mock-cli.mjs',
+      },
+    ],
+  );
+
+  assert.deepEqual(resolveCliCandidates({}), [
+    {
+      command: 'open-artifacts',
+      args: ['harness', '--stdio', '--harness', 'maka'],
+      label: 'open-artifacts',
+    },
+    {
+      command: 'npx',
+      args: ['-y', '@openartifactsai/cli', 'harness', '--stdio', '--harness', 'maka'],
+      label: 'npx -y @openartifactsai/cli',
+    },
+  ]);
+
+  assert.deepEqual(resolveCliCandidates({ useNpxFallback: false }), [
+    {
+      command: 'open-artifacts',
+      args: ['harness', '--stdio', '--harness', 'maka'],
+      label: 'open-artifacts',
+    },
+  ]);
+});
+
+test('createLineParser reassembles split multi-byte UTF-8 binary chunks cleanly', () => {
+  const lines = [];
+  const parser = createLineParser((line) => lines.push(line));
+  const payload = JSON.stringify({ title: '你好世界 🚀 交互文档' }) + '\r\n' + JSON.stringify({ ok: true }) + '\n';
+  const full = Buffer.from(payload, 'utf8');
+  // Split directly inside a 3-byte UTF-8 character to force Host binary base64 framing.
+  const cut = full.indexOf(0xe4) + 1;
+  const part1 = full.subarray(0, cut).toString('base64');
+  const part2 = full.subarray(cut).toString('base64');
+
+  parser.push(part1, true);
+  assert.equal(lines.length, 0);
+  parser.push(part2, true);
+  assert.equal(lines.length, 2);
+  assert.deepEqual(JSON.parse(lines[0]), { title: '你好世界 🚀 交互文档' });
+  assert.deepEqual(JSON.parse(lines[1]), { ok: true });
+});
+
+test('buildHelloParams declares stdio capabilities without token', () => {
+  const hello = buildHelloParams({ agentName: 'Maka', openPolicy: 'auto' });
+  assert.equal(hello.harness, 'maka');
+  assert.equal('token' in hello, false);
+  assert.deepEqual(hello.protocols, { min: 1, max: 1 });
+  assert.equal(hello.caps.tools, 'native');
+  assert.equal(hello.caps.library, 'own');
+  assert.deepEqual(hello.caps.wake, { resume: true });
+  assert.deepEqual(hello.caps.open, { embed: 'view', origins: [], remote: 'deny' });
+  assert.deepEqual(hello.caps.sample, {
+    tiers: ['quick', 'default', 'complex'],
+    stream: true,
+    inherit: true,
+  });
+  assert.deepEqual(hello.caps.sessions, { start: true, models: true });
+  assert.equal(hello.profile.open, 'host');
+
+  const restricted = buildHelloParams({
+    enableSampling: false,
+    enableSessions: false,
+    openPolicy: 'browser',
+  });
+  assert.equal(restricted.caps.sample, undefined);
+  assert.equal(restricted.caps.sessions, undefined);
+  assert.equal(restricted.profile.open, 'browser');
+});
+
+test('artifact URI parsing and list normalization handle scheme, HTTP path, and bare id', () => {
+  assert.equal(extractArtifactId('open-artifacts://artifact/art-42'), 'art-42');
+  assert.equal(extractArtifactId('open-artifact://art-42'), 'art-42');
+  assert.equal(extractArtifactId('http://127.0.0.1:4800/a/art-42#sec'), 'art-42');
+  assert.equal(extractArtifactId('art-42'), 'art-42');
+  assert.equal(canonicalArtifactUrl('art 42'), 'open-artifacts://artifact/art%2042');
+
+  const items = normalizeArtifactsList({
+    artifacts: [
+      { id: 'a1', title: 'Board', type: 'canvas', view_url: 'http://127.0.0.1:4800/a/a1' },
+    ],
+  });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].url, 'open-artifacts://artifact/a1');
+  assert.equal(items[0].viewUrl, 'http://127.0.0.1:4800/a/a1');
+});
+
+test('tool normalization and call result error unwrapping', () => {
+  const tools = normalizeToolDefinitions({
+    tools: [{ name: 'Artifact', description: 'Manage artifacts', input_schema: { type: 'object' } }],
+  });
+  assert.deepEqual(tools, [
+    {
+      name: 'Artifact',
+      description: 'Manage artifacts',
+      inputSchema: { type: 'object' },
+      nestable: true,
+    },
+  ]);
+
+  assert.deepEqual(unwrapToolCallResult({ id: 'a1' }), { content: { id: 'a1' }, isError: false });
+  assert.deepEqual(unwrapToolCallResult({ error: { code: 'not_found', message: 'missing' } }), {
+    content: { error: { code: 'not_found', message: 'missing' } },
+    isError: true,
+  });
+});
+
+test('unwrapOperationReply handles recorded success, failure, not_executed, and unavailable', () => {
+  assert.deepEqual(
+    unwrapOperationReply({
+      receipt: {
+        kind: 'recorded',
+        outcome: { kind: 'returned', result: { kind: 'success', value: { ok: 1 } } },
+      },
+    }),
+    { ok: true, value: { ok: 1 } },
+  );
+
+  assert.deepEqual(
+    unwrapOperationReply({
+      receipt: {
+        kind: 'recorded',
+        outcome: { kind: 'returned', result: { kind: 'failure', diagnostic: 'rate limit hit' } },
+      },
+    }),
+    { ok: false, message: 'rate limit hit' },
+  );
+
+  assert.equal(
+    unwrapOperationReply({
+      receipt: {
+        kind: 'recorded',
+        outcome: { kind: 'not_executed', proof: { kind: 'provider_prevented_before_start' } },
+      },
+    }).cancelled,
+    true,
+  );
+});
+
+test('wake delivery and SendResult mapping', () => {
+  assert.equal(buildWakeDelivery({ session: '', text: 'hi' }).deliverable, false);
+  const deliv = buildWakeDelivery({ session: 's1', text: '[Artifact comment sent to agent]\nfix' });
+  assert.equal(deliv.deliverable, true);
+  assert.deepEqual(deliv.input, {
+    sessionId: 's1',
+    message: '[Artifact comment sent to agent]\nfix',
+    delivery: 'steer',
+    onComplete: 'none',
+  });
+
+  assert.deepEqual(mapSendResultToWakeStatus({ kind: 'started', sessionId: 's1' }, 's1'), {
+    status: 'resumed',
+    session: 's1',
+  });
+  assert.deepEqual(mapSendResultToWakeStatus({ kind: 'queued', sessionId: 's1' }, 's1'), {
+    status: 'delivered',
+    session: 's1',
+  });
+  assert.deepEqual(mapSendResultToWakeStatus({ kind: 'rejected', sessionId: 's1' }, 's1'), {
+    status: 'failed',
+  });
+});
+
+test('model choices roundtrip preserves BackendPreference and effort selection', () => {
+  const { result, lookup } = mapMakaModelChoices([
+    {
+      selection: {
+        kind: 'model',
+        connectionId: 'conn-1',
+        modelId: 'claude-sonnet',
+        thinkingLevel: 'low',
+      },
+      sourceName: 'Anthropic',
+      label: 'Claude Sonnet',
+      thinkingLevels: ['low', 'medium', 'high'],
+      defaultThinkingLevel: 'medium',
+    },
+  ]);
+
+  assert.equal(result.models.length, 1);
+  assert.equal(result.models[0].label, 'Claude Sonnet');
+  assert.equal(result.models[0].group, 'Anthropic');
+  assert.deepEqual(result.models[0].efforts, [
+    { id: 'low', label: 'Low' },
+    { id: 'medium', label: 'Medium' },
+    { id: 'high', label: 'High' },
+  ]);
+  assert.deepEqual(result.default, { model: result.models[0].id, effort: 'medium' });
+
+  const picked = resolvePickedBackend(result.models[0].id, 'high', lookup);
+  assert.deepEqual(picked, {
+    kind: 'model',
+    connectionId: 'conn-1',
+    modelId: 'claude-sonnet',
+    thinkingLevel: 'high',
+  });
+});
+
+test('sample input/output mapping and error classification', () => {
+  const stateless = buildMakaSampleInput({
+    id: 'r1',
+    session: 'sess-9',
+    system: 'Be brief',
+    tier: 'quick',
+    maxOutputTokens: 256,
+    turns: [{ role: 'user', content: 'Summarize' }],
+  });
+  assert.equal(stateless.sessionId, undefined);
+  assert.equal(stateless.thinkingLevel, 'least');
+  assert.equal(stateless.maxTokens, 256);
+
+  const inherited = buildMakaSampleInput({
+    id: 'r2',
+    session: 'sess-9',
+    tier: 'inherit',
+    effort: 'high',
+    maxOutputTokens: 512,
+    turns: [
+      { role: 'user', content: 'Hi' },
+      { role: 'assistant', content: 'Hello' },
+      { role: 'user', content: 'Next' },
+    ],
+  });
+  assert.equal(inherited.sessionId, 'sess-9');
+  assert.equal(inherited.thinkingLevel, 'high');
+  assert.equal(inherited.messages.length, 3);
+
+  assert.deepEqual(
+    mapMakaSampleOutput({
+      modelId: 'claude-sonnet',
+      text: 'Done',
+      finishReason: 'tool-calls',
+      usage: { input_tokens: 120, output_tokens: 45 },
+      durationMs: 300,
+    }),
+    {
+      text: 'Done',
+      stop: 'tools',
+      model: 'claude-sonnet',
+      usage: { input: 120, output: 45 },
+    },
+  );
+
+  assert.equal(classifySampleError('429 rate limit exceeded'), 'rate_limited');
+  assert.equal(classifySampleError('maximum context length exceeded'), 'prompt_too_large');
+  assert.equal(classifySampleError('session not found'), 'session_expired');
+  assert.equal(classifySampleError('no model configured'), 'unavailable');
+});

@@ -1,0 +1,17 @@
+{
+  "name": "maka-open-artifacts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Open Artifacts community plugin for Maka (tools, live wake/sampling bridge, and Stage viewer)",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/protocol.test.mjs",
+    "test:e2e": "node --test tests/runtime-e2e.test.mjs",
+    "test:all": "node --test tests/protocol.test.mjs tests/runtime-e2e.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
