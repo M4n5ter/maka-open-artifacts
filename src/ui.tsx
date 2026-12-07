@@ -517,13 +517,13 @@ export function activate(context: UiContext) {
     };
 
     return (
-      <View style={() => ({ flex: 1, backgroundColor: palette().bg })}>
+      <View style={{ flex: 1, minHeight: 0, backgroundColor: palette().bg }}>
         <If
           when={selectedUri() !== null}
           else={
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minHeight: 0 }}>
               <View
-                style={() => ({
+                style={{
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 8,
@@ -531,13 +531,13 @@ export function activate(context: UiContext) {
                   paddingVertical: 10,
                   borderBottomWidth: 1,
                   borderBottomColor: palette().line,
-                })}
+                }}
               >
                 <Input
                   value={query()}
                   onChange={({ value }) => query.set(value)}
                   placeholder="Filter artifacts..."
-                  style={() => ({
+                  style={{
                     flex: 1,
                     minWidth: 0,
                     height: 30,
@@ -546,10 +546,10 @@ export function activate(context: UiContext) {
                     backgroundColor: palette().surface,
                     color: palette().text,
                     fontSize: 13,
-                  })}
+                  }}
                 />
                 <If when={!status().connected}>
-                  <Text style={() => ({ fontSize: 12, color: palette().warn })}>
+                  <Text style={{ fontSize: 12, color: palette().warn }}>
                     {status().lastError ? 'Disconnected' : 'Connecting...'}
                   </Text>
                 </If>
@@ -557,15 +557,15 @@ export function activate(context: UiContext) {
 
               <If when={Boolean(listError() || (!status().connected && status().lastError))}>
                 <View
-                  style={() => ({
+                  style={{
                     paddingHorizontal: 14,
                     paddingVertical: 8,
                     borderBottomWidth: 1,
                     borderBottomColor: palette().line,
                     backgroundColor: palette().surface,
-                  })}
+                  }}
                 >
-                  <Text style={() => ({ fontSize: 12, color: palette().error })}>
+                  <Text style={{ fontSize: 12, color: palette().error }}>
                     {listError() || status().lastError || ''}
                   </Text>
                 </View>
@@ -577,7 +577,7 @@ export function activate(context: UiContext) {
                     when={filteredArtifacts().length > 0}
                     else={
                       <View style={{ padding: 24, alignItems: 'center' }}>
-                        <Text style={() => ({ fontSize: 13, color: palette().muted })}>
+                        <Text style={{ fontSize: 13, color: palette().muted }}>
                           {status().connected ? 'No artifacts' : 'Waiting for Open Artifacts daemon'}
                         </Text>
                       </View>
@@ -588,7 +588,7 @@ export function activate(context: UiContext) {
                         <Button
                           accessibilityLabel={item().title}
                           onPress={() => selectedUri.set(canonicalUri(item().url))}
-                          style={() => ({
+                          style={{
                             flexDirection: 'row',
                             alignItems: 'center',
                             justifyContent: 'space-between',
@@ -597,25 +597,25 @@ export function activate(context: UiContext) {
                             paddingVertical: 10,
                             borderRadius: 8,
                             backgroundColor: palette().surface,
-                          })}
+                          }}
                         >
                           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                             <Text
-                              style={() => ({
+                              style={{
                                 fontSize: 13,
                                 fontWeight: '500',
                                 color: palette().text,
                                 numberOfLines: 1,
-                              })}
+                              }}
                             >
                               {item().title}
                             </Text>
                             <Text
-                              style={() => ({
+                              style={{
                                 fontSize: 11,
                                 color: palette().muted,
                                 numberOfLines: 1,
-                              })}
+                              }}
                             >
                               {[item().type, formatUpdatedAt(item().updatedAt)]
                                 .filter(Boolean)
@@ -623,7 +623,7 @@ export function activate(context: UiContext) {
                             </Text>
                           </View>
                           <If when={Boolean(item().viewUrl && !webviewAvailable())}>
-                            <Text style={() => ({ fontSize: 11, color: palette().accent })}>
+                            <Text style={{ fontSize: 11, color: palette().accent }}>
                               Open
                             </Text>
                           </If>
@@ -636,9 +636,9 @@ export function activate(context: UiContext) {
             </View>
           }
         >
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minHeight: 0 }}>
             <View
-              style={() => ({
+              style={{
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 8,
@@ -646,32 +646,32 @@ export function activate(context: UiContext) {
                 paddingVertical: 8,
                 borderBottomWidth: 1,
                 borderBottomColor: palette().line,
-              })}
+              }}
             >
               <Button
                 accessibilityLabel="Back to library"
                 onPress={() => selectedUri.set(null)}
-                style={() => ({
+                style={{
                   height: 26,
                   paddingHorizontal: 8,
                   borderRadius: 6,
                   backgroundColor: palette().surface,
                   alignItems: 'center',
                   justifyContent: 'center',
-                })}
+                }}
               >
-                <Text style={() => ({ fontSize: 12, color: palette().secondary })}>Library</Text>
+                <Text style={{ fontSize: 12, color: palette().secondary }}>Library</Text>
               </Button>
 
               <Text
-                style={() => ({
+                style={{
                   flex: 1,
                   minWidth: 0,
                   fontSize: 13,
                   fontWeight: '500',
                   color: palette().text,
                   numberOfLines: 1,
-                })}
+                }}
               >
                 {currentTitle()}
               </Text>
@@ -680,16 +680,16 @@ export function activate(context: UiContext) {
                 <Button
                   accessibilityLabel="Copy artifact URL"
                   onPress={copyExternalUrl}
-                  style={() => ({
+                  style={{
                     height: 26,
                     paddingHorizontal: 8,
                     borderRadius: 6,
                     backgroundColor: palette().surface,
                     alignItems: 'center',
                     justifyContent: 'center',
-                  })}
+                  }}
                 >
-                  <Text style={() => ({ fontSize: 12, color: palette().secondary })}>
+                  <Text style={{ fontSize: 12, color: palette().secondary }}>
                     {copied() ? 'Copied' : 'Copy URL'}
                   </Text>
                 </Button>
@@ -699,16 +699,16 @@ export function activate(context: UiContext) {
                 <Button
                   accessibilityLabel="Open in browser"
                   onPress={launchExternal}
-                  style={() => ({
+                  style={{
                     height: 26,
                     paddingHorizontal: 9,
                     borderRadius: 6,
                     backgroundColor: palette().accentBg,
                     alignItems: 'center',
                     justifyContent: 'center',
-                  })}
+                  }}
                 >
-                  <Text style={() => ({ fontSize: 12, color: palette().accent })}>Browser</Text>
+                  <Text style={{ fontSize: 12, color: palette().accent }}>Browser</Text>
                 </Button>
               </If>
             </View>
@@ -718,41 +718,41 @@ export function activate(context: UiContext) {
               else={
                 <View style={{ flex: 1, padding: 20, gap: 12 }}>
                   <If when={viewLoading()}>
-                    <Text style={() => ({ fontSize: 13, color: palette().muted })}>
+                    <Text style={{ fontSize: 13, color: palette().muted }}>
                       Loading artifact...
                     </Text>
                   </If>
                   <If when={Boolean(viewError())}>
-                    <Text style={() => ({ fontSize: 13, color: palette().error })}>
+                    <Text style={{ fontSize: 13, color: palette().error }}>
                       {viewError() || ''}
                     </Text>
                   </If>
                   <If when={!viewLoading() && !viewError()}>
                     <View
-                      style={() => ({
+                      style={{
                         padding: 16,
                         borderRadius: 10,
                         borderWidth: 1,
                         borderColor: palette().line,
                         backgroundColor: palette().surface,
                         gap: 8,
-                      })}
+                      }}
                     >
                       <Text
-                        style={() => ({
+                        style={{
                           fontSize: 15,
                           fontWeight: '600',
                           color: palette().text,
-                        })}
+                        }}
                       >
                         {currentTitle()}
                       </Text>
                       <If when={Boolean(currentArtifact()?.type)}>
-                        <Text style={() => ({ fontSize: 12, color: palette().secondary })}>
+                        <Text style={{ fontSize: 12, color: palette().secondary }}>
                           {currentArtifact()?.type || ''}
                         </Text>
                       </If>
-                      <Text style={() => ({ fontSize: 12, color: palette().muted })}>
+                      <Text style={{ fontSize: 12, color: palette().muted }}>
                         {externalUrl() || selectedUri() || ''}
                       </Text>
                       <If when={Boolean(externalUrl())}>
@@ -760,16 +760,16 @@ export function activate(context: UiContext) {
                           <Button
                             accessibilityLabel="Open artifact in browser"
                             onPress={launchExternal}
-                            style={() => ({
+                            style={{
                               height: 30,
                               paddingHorizontal: 12,
                               borderRadius: 6,
                               backgroundColor: palette().accentBg,
                               alignItems: 'center',
                               justifyContent: 'center',
-                            })}
+                            }}
                           >
-                            <Text style={() => ({ fontSize: 12, color: palette().accent })}>
+                            <Text style={{ fontSize: 12, color: palette().accent }}>
                               Open in Browser
                             </Text>
                           </Button>
@@ -785,7 +785,7 @@ export function activate(context: UiContext) {
                   webRef = node;
                 }}
                 src={embedSrc()}
-                style={{ flex: 1 }}
+                style={{ flex: 1, minHeight: 0 }}
               />
             </If>
           </View>
