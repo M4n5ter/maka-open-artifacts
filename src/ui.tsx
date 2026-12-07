@@ -15,6 +15,12 @@ import {
   type WebViewRef,
 } from 'nsh';
 import { Button, Input } from 'nsh/base';
+import {
+  OpenArtifactsToolCard,
+  resolvePalette,
+  type UiToolkit,
+  type UiToolPropsLike,
+} from './tool-cards';
 
 interface DaemonStatus {
   state: 'connected' | 'disconnected';
@@ -83,6 +89,7 @@ interface StageViewProps {
 interface UiContext {
   instance: string[];
   services: Readonly<Record<string, readonly UiService[]>>;
+  ui?: UiToolkit;
   openStage(id: string, options?: { tabKey?: string; params?: unknown; sessionId?: string | null }): void;
 }
 
@@ -137,35 +144,8 @@ function canonicalUri(uriOrId: string): string {
   return id ? `open-artifacts://artifact/${encodeURIComponent(id)}` : uriOrId.trim();
 }
 
-function palette() {
-  const dark = colorScheme() !== 'light';
-  return dark
-    ? {
-        bg: '#141518',
-        surface: '#1b1d22',
-        surfaceHover: '#23262d',
-        line: '#2a2e37',
-        text: '#eceef2',
-        secondary: '#a3aab8',
-        muted: '#6f7786',
-        accent: '#6ea8fe',
-        accentBg: 'rgba(110, 168, 254, 0.14)',
-        warn: '#f0b429',
-        error: '#f87171',
-      }
-    : {
-        bg: '#ffffff',
-        surface: '#f6f7f9',
-        surfaceHover: '#eceff4',
-        line: '#e2e6ee',
-        text: '#14171f',
-        secondary: '#4b5565',
-        muted: '#7a8496',
-        accent: '#2563eb',
-        accentBg: 'rgba(37, 99, 235, 0.10)',
-        warn: '#b45309',
-        error: '#dc2626',
-      };
+function palette(ui?: UiToolkit) {
+  return resolvePalette(ui);
 }
 
 function formatUpdatedAt(raw: string): string {
@@ -181,6 +161,7 @@ function formatUpdatedAt(raw: string): string {
 
 export function activate(context: UiContext) {
   const daemon = context.services.daemon?.[0] ?? null;
+  const pal = () => palette(context.ui);
   const stageTarget = { path: [...context.instance], id: 'open-artifacts' };
   const viewerId = `ui-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -505,6 +486,7 @@ export function activate(context: UiContext) {
       if (!target) return;
       void Clipboard.writeText(target).then(() => {
         copied.set(true);
+        context.ui?.toast({ tone: 'info', message: 'Artifact URL copied' });
         setTimeout(() => copied.set(false), 1500);
       });
     };
@@ -517,7 +499,7 @@ export function activate(context: UiContext) {
     };
 
     return (
-      <View style={{ flex: 1, minHeight: 0, backgroundColor: palette().bg }}>
+      <View style={{ flex: 1, minHeight: 0, backgroundColor: pal().bg }}>
         <If
           when={selectedUri() !== null}
           else={
@@ -530,7 +512,7 @@ export function activate(context: UiContext) {
                   paddingHorizontal: 14,
                   paddingVertical: 10,
                   borderBottomWidth: 1,
-                  borderBottomColor: palette().line,
+                  borderBottomColor: pal().line,
                 }}
               >
                 <Input
@@ -543,13 +525,13 @@ export function activate(context: UiContext) {
                     height: 30,
                     paddingHorizontal: 10,
                     borderRadius: 6,
-                    backgroundColor: palette().surface,
-                    color: palette().text,
+                    backgroundColor: pal().surface,
+                    color: pal().text,
                     fontSize: 13,
                   }}
                 />
                 <If when={!status().connected}>
-                  <Text style={{ fontSize: 12, color: palette().warn }}>
+                  <Text style={{ fontSize: 12, color: pal().warn }}>
                     {status().lastError ? 'Disconnected' : 'Connecting...'}
                   </Text>
                 </If>
@@ -561,11 +543,11 @@ export function activate(context: UiContext) {
                     paddingHorizontal: 14,
                     paddingVertical: 8,
                     borderBottomWidth: 1,
-                    borderBottomColor: palette().line,
-                    backgroundColor: palette().surface,
+                    borderBottomColor: pal().line,
+                    backgroundColor: pal().surface,
                   }}
                 >
-                  <Text style={{ fontSize: 12, color: palette().error }}>
+                  <Text style={{ fontSize: 12, color: pal().error }}>
                     {listError() || status().lastError || ''}
                   </Text>
                 </View>
@@ -577,7 +559,7 @@ export function activate(context: UiContext) {
                     when={filteredArtifacts().length > 0}
                     else={
                       <View style={{ padding: 24, alignItems: 'center' }}>
-                        <Text style={{ fontSize: 13, color: palette().muted }}>
+                        <Text style={{ fontSize: 13, color: pal().muted }}>
                           {status().connected ? 'No artifacts' : 'Waiting for Open Artifacts daemon'}
                         </Text>
                       </View>
@@ -596,7 +578,7 @@ export function activate(context: UiContext) {
                             paddingHorizontal: 12,
                             paddingVertical: 10,
                             borderRadius: 8,
-                            backgroundColor: palette().surface,
+                            backgroundColor: pal().surface,
                           }}
                         >
                           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -604,7 +586,7 @@ export function activate(context: UiContext) {
                               style={{
                                 fontSize: 13,
                                 fontWeight: '500',
-                                color: palette().text,
+                                color: pal().text,
                                 numberOfLines: 1,
                               }}
                             >
@@ -613,7 +595,7 @@ export function activate(context: UiContext) {
                             <Text
                               style={{
                                 fontSize: 11,
-                                color: palette().muted,
+                                color: pal().muted,
                                 numberOfLines: 1,
                               }}
                             >
@@ -623,7 +605,7 @@ export function activate(context: UiContext) {
                             </Text>
                           </View>
                           <If when={Boolean(item().viewUrl && !webviewAvailable())}>
-                            <Text style={{ fontSize: 11, color: palette().accent }}>
+                            <Text style={{ fontSize: 11, color: pal().accent }}>
                               Open
                             </Text>
                           </If>
@@ -645,7 +627,7 @@ export function activate(context: UiContext) {
                 paddingHorizontal: 12,
                 paddingVertical: 8,
                 borderBottomWidth: 1,
-                borderBottomColor: palette().line,
+                borderBottomColor: pal().line,
               }}
             >
               <Button
@@ -655,12 +637,12 @@ export function activate(context: UiContext) {
                   height: 26,
                   paddingHorizontal: 8,
                   borderRadius: 6,
-                  backgroundColor: palette().surface,
+                  backgroundColor: pal().surface,
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <Text style={{ fontSize: 12, color: palette().secondary }}>Library</Text>
+                <Text style={{ fontSize: 12, color: pal().secondary }}>Library</Text>
               </Button>
 
               <Text
@@ -669,7 +651,7 @@ export function activate(context: UiContext) {
                   minWidth: 0,
                   fontSize: 13,
                   fontWeight: '500',
-                  color: palette().text,
+                  color: pal().text,
                   numberOfLines: 1,
                 }}
               >
@@ -684,12 +666,12 @@ export function activate(context: UiContext) {
                     height: 26,
                     paddingHorizontal: 8,
                     borderRadius: 6,
-                    backgroundColor: palette().surface,
+                    backgroundColor: pal().surface,
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
-                  <Text style={{ fontSize: 12, color: palette().secondary }}>
+                  <Text style={{ fontSize: 12, color: pal().secondary }}>
                     {copied() ? 'Copied' : 'Copy URL'}
                   </Text>
                 </Button>
@@ -703,12 +685,12 @@ export function activate(context: UiContext) {
                     height: 26,
                     paddingHorizontal: 9,
                     borderRadius: 6,
-                    backgroundColor: palette().accentBg,
+                    backgroundColor: pal().accentBg,
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
-                  <Text style={{ fontSize: 12, color: palette().accent }}>Browser</Text>
+                  <Text style={{ fontSize: 12, color: pal().accent }}>Browser</Text>
                 </Button>
               </If>
             </View>
@@ -718,12 +700,12 @@ export function activate(context: UiContext) {
               else={
                 <View style={{ flex: 1, padding: 20, gap: 12 }}>
                   <If when={viewLoading()}>
-                    <Text style={{ fontSize: 13, color: palette().muted }}>
+                    <Text style={{ fontSize: 13, color: pal().muted }}>
                       Loading artifact...
                     </Text>
                   </If>
                   <If when={Boolean(viewError())}>
-                    <Text style={{ fontSize: 13, color: palette().error }}>
+                    <Text style={{ fontSize: 13, color: pal().error }}>
                       {viewError() || ''}
                     </Text>
                   </If>
@@ -733,8 +715,8 @@ export function activate(context: UiContext) {
                         padding: 16,
                         borderRadius: 10,
                         borderWidth: 1,
-                        borderColor: palette().line,
-                        backgroundColor: palette().surface,
+                        borderColor: pal().line,
+                        backgroundColor: pal().surface,
                         gap: 8,
                       }}
                     >
@@ -742,17 +724,17 @@ export function activate(context: UiContext) {
                         style={{
                           fontSize: 15,
                           fontWeight: '600',
-                          color: palette().text,
+                          color: pal().text,
                         }}
                       >
                         {currentTitle()}
                       </Text>
                       <If when={Boolean(currentArtifact()?.type)}>
-                        <Text style={{ fontSize: 12, color: palette().secondary }}>
+                        <Text style={{ fontSize: 12, color: pal().secondary }}>
                           {currentArtifact()?.type || ''}
                         </Text>
                       </If>
-                      <Text style={{ fontSize: 12, color: palette().muted }}>
+                      <Text style={{ fontSize: 12, color: pal().muted }}>
                         {externalUrl() || selectedUri() || ''}
                       </Text>
                       <If when={Boolean(externalUrl())}>
@@ -764,12 +746,12 @@ export function activate(context: UiContext) {
                               height: 30,
                               paddingHorizontal: 12,
                               borderRadius: 6,
-                              backgroundColor: palette().accentBg,
+                              backgroundColor: pal().accentBg,
                               alignItems: 'center',
                               justifyContent: 'center',
                             }}
                           >
-                            <Text style={{ fontSize: 12, color: palette().accent }}>
+                            <Text style={{ fontSize: 12, color: pal().accent }}>
                               Open in Browser
                             </Text>
                           </Button>
@@ -839,6 +821,60 @@ export function activate(context: UiContext) {
         kind: 'command',
         run() {
           context.openStage('open-artifacts');
+        },
+      },
+      'tool-artifact': {
+        kind: 'tool_renderer',
+        render(toolProps: UiToolPropsLike) {
+          return (
+            <OpenArtifactsToolCard
+              {...toolProps}
+              kind="artifact"
+              openArtifact={({ uri, title, viewUrl, sessionId }) => {
+                context.openStage('open-artifacts', {
+                  tabKey: uri,
+                  sessionId: sessionId ?? undefined,
+                  params: { uri, title, viewUrl },
+                });
+              }}
+            />
+          );
+        },
+      },
+      'tool-artifact-data': {
+        kind: 'tool_renderer',
+        render(toolProps: UiToolPropsLike) {
+          return (
+            <OpenArtifactsToolCard
+              {...toolProps}
+              kind="data"
+              openArtifact={({ uri, title, viewUrl, sessionId }) => {
+                context.openStage('open-artifacts', {
+                  tabKey: uri,
+                  sessionId: sessionId ?? undefined,
+                  params: { uri, title, viewUrl },
+                });
+              }}
+            />
+          );
+        },
+      },
+      'tool-artifact-comments': {
+        kind: 'tool_renderer',
+        render(toolProps: UiToolPropsLike) {
+          return (
+            <OpenArtifactsToolCard
+              {...toolProps}
+              kind="comments"
+              openArtifact={({ uri, title, viewUrl, sessionId }) => {
+                context.openStage('open-artifacts', {
+                  tabKey: uri,
+                  sessionId: sessionId ?? undefined,
+                  params: { uri, title, viewUrl },
+                });
+              }}
+            />
+          );
         },
       },
     },

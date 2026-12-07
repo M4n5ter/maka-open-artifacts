@@ -2,6 +2,18 @@ export const PROTOCOL_VERSION = 1;
 export const HARNESS_NAME = 'maka';
 export const MAX_JSONRPC_LINE_BYTES = 64 * 1024 * 1024;
 
+export const TOOL_PRESENTATIONS = Object.freeze({
+  Artifact: 'openartifacts.open-artifacts@1/Artifact',
+  ArtifactData: 'openartifacts.open-artifacts@1/ArtifactData',
+  ArtifactComments: 'openartifacts.open-artifacts@1/ArtifactComments',
+});
+
+export function toolPresentationForName(name) {
+  return typeof name === 'string' && Object.hasOwn(TOOL_PRESENTATIONS, name)
+    ? TOOL_PRESENTATIONS[name]
+    : undefined;
+}
+
 export const FALLBACK_TOOL_DEFINITIONS = [
   {
     name: 'Artifact',
@@ -15,6 +27,7 @@ export const FALLBACK_TOOL_DEFINITIONS = [
       additionalProperties: true,
     },
     nestable: true,
+    presentation: TOOL_PRESENTATIONS.Artifact,
   },
   {
     name: 'ArtifactData',
@@ -24,6 +37,7 @@ export const FALLBACK_TOOL_DEFINITIONS = [
       additionalProperties: true,
     },
     nestable: true,
+    presentation: TOOL_PRESENTATIONS.ArtifactData,
   },
   {
     name: 'ArtifactComments',
@@ -33,6 +47,7 @@ export const FALLBACK_TOOL_DEFINITIONS = [
       additionalProperties: true,
     },
     nestable: true,
+    presentation: TOOL_PRESENTATIONS.ArtifactComments,
   },
 ];
 
@@ -213,11 +228,16 @@ export function normalizeToolDefinitions(rawList) {
         : item.input_schema !== undefined
           ? item.input_schema
           : { type: 'object', additionalProperties: true };
+    const presentation =
+      typeof item.presentation === 'string' && item.presentation.trim().length > 0
+        ? item.presentation.trim()
+        : toolPresentationForName(name);
     out.push({
       name,
       description,
       inputSchema,
       nestable: item.nestable !== false,
+      ...(presentation ? { presentation } : {}),
     });
   }
   return out;

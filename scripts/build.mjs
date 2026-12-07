@@ -126,8 +126,21 @@ function main() {
     schemaVersion: 1,
     id: PACKAGE_ID,
     displayName: 'Open Artifacts',
+    icon: 'mosaic',
     description:
       'Interactive Open Artifacts for Maka: native Agent tools, live wake and model sampling bridge, and cross-platform Stage viewer.',
+    localizations: {
+      'zh-CN': {
+        displayName: 'Open Artifacts',
+        description:
+          'Maka 的 Open Artifacts 交互文档插件：原生 Agent 工具、实时唤醒与采样桥接，以及跨平台 Stage 查看器。',
+      },
+      'zh-TW': {
+        displayName: 'Open Artifacts',
+        description:
+          'Maka 的 Open Artifacts 互動文件外掛：原生 Agent 工具、即時喚醒與採樣橋接，以及跨平台 Stage 檢視器。',
+      },
+    },
     application: {
       hosts: {
         tools: {
@@ -197,6 +210,33 @@ function main() {
             kind: 'command',
             title: { fallback: 'Open Artifacts' },
             description: { fallback: 'Open the Open Artifacts library and viewer' },
+          },
+          'tool-artifact': {
+            kind: 'tool_renderer',
+            presentation: 'openartifacts.open-artifacts@1/Artifact',
+            title: {
+              fallback: 'Artifact',
+              translations: { 'zh-CN': '交互文档', 'zh-TW': '互動文件' },
+            },
+            icon: 'mosaic',
+          },
+          'tool-artifact-data': {
+            kind: 'tool_renderer',
+            presentation: 'openartifacts.open-artifacts@1/ArtifactData',
+            title: {
+              fallback: 'Artifact Data',
+              translations: { 'zh-CN': '文档数据', 'zh-TW': '文件資料' },
+            },
+            icon: 'inspector',
+          },
+          'tool-artifact-comments': {
+            kind: 'tool_renderer',
+            presentation: 'openartifacts.open-artifacts@1/ArtifactComments',
+            title: {
+              fallback: 'Artifact Comments',
+              translations: { 'zh-CN': '文档评论', 'zh-TW': '文件評論' },
+            },
+            icon: 'conversation',
           },
         },
       },

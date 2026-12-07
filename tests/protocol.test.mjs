@@ -12,6 +12,8 @@ import {
   mapMakaSampleOutput,
   mapSendResultToWakeStatus,
   normalizeArtifactsList,
+  FALLBACK_TOOL_DEFINITIONS,
+  TOOL_PRESENTATIONS,
   normalizeToolDefinitions,
   resolveCliCandidates,
   resolvePickedBackend,
@@ -124,13 +126,40 @@ test('artifact URI parsing and list normalization handle scheme, HTTP path, and 
 });
 
 test('tool normalization and call result error unwrapping', () => {
+  assert.equal(FALLBACK_TOOL_DEFINITIONS[0].presentation, TOOL_PRESENTATIONS.Artifact);
+  assert.equal(FALLBACK_TOOL_DEFINITIONS[1].presentation, TOOL_PRESENTATIONS.ArtifactData);
+  assert.equal(FALLBACK_TOOL_DEFINITIONS[2].presentation, TOOL_PRESENTATIONS.ArtifactComments);
+
   const tools = normalizeToolDefinitions({
-    tools: [{ name: 'Artifact', description: 'Manage artifacts', input_schema: { type: 'object' } }],
+    tools: [
+      { name: 'Artifact', description: 'Manage artifacts', input_schema: { type: 'object' } },
+      {
+        name: 'CustomTool',
+        description: 'Custom',
+        inputSchema: { type: 'object' },
+        presentation: 'openartifacts.open-artifacts@1/CustomTool',
+      },
+      { name: 'PlainTool', description: 'Plain', inputSchema: { type: 'object' } },
+    ],
   });
   assert.deepEqual(tools, [
     {
       name: 'Artifact',
       description: 'Manage artifacts',
+      inputSchema: { type: 'object' },
+      nestable: true,
+      presentation: TOOL_PRESENTATIONS.Artifact,
+    },
+    {
+      name: 'CustomTool',
+      description: 'Custom',
+      inputSchema: { type: 'object' },
+      nestable: true,
+      presentation: 'openartifacts.open-artifacts@1/CustomTool',
+    },
+    {
+      name: 'PlainTool',
+      description: 'Plain',
       inputSchema: { type: 'object' },
       nestable: true,
     },
