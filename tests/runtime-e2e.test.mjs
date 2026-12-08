@@ -129,6 +129,7 @@ export const agentService = {
         archived: false,
         pinned: false,
         hasUnread: false,
+        hasSystemPrompt: false,
         tailMessageId: null,
         activity: 'idle',
       },
@@ -370,6 +371,31 @@ function unwrapReceipt(reply) {
 
 test('full Maka Host runtime e2e: tools, wake, models, session.start, sample streaming + cancel, host.open, clean teardown', async () => {
   assert.ok(fs.existsSync(BUNDLE_PATH), 'Run npm run build before test:e2e');
+
+  // Verify v0.3.0 manifest narrowing, least-privilege subsets, and bundled skill packaging.
+  const builtManifestRaw = fs.readFileSync(path.join(ROOT, 'maka.extension.json'), 'utf8');
+  assert.ok(
+    Buffer.byteLength(builtManifestRaw, 'utf8') < 64 * 1024,
+    'narrowed manifest should stay well under 64 KiB',
+  );
+  const builtManifest = JSON.parse(builtManifestRaw);
+  assert.deepEqual(builtManifest.skills, ['skills/open-artifacts']);
+  assert.ok(
+    fs.existsSync(path.join(ROOT, 'dist', 'pkg', 'skills', 'open-artifacts', 'SKILL.md')),
+    'bundled SKILL.md must be packaged into dist/pkg',
+  );
+  assert.deepEqual(
+    Object.keys(builtManifest.application.hosts.bridge.imports.agent.contract.interface.methods),
+    ['models', 'sample', 'sessionCreate', 'sessionSend'],
+  );
+  assert.deepEqual(
+    Object.keys(builtManifest.application.hosts.bridge.imports.daemon.contract.interface.methods),
+    ['bridgeEvents', 'replyRpc', 'sendSampleDelta', 'returnInbox'],
+  );
+  assert.deepEqual(
+    Object.keys(builtManifest.application.ui.imports.daemon.contract.interface.methods),
+    ['listArtifacts', 'openView', 'uiEvents', 'reportUiCap', 'replyOpen', 'shellCommand'],
+  );
 
   const schemaCatalog = JSON.parse(
     execFileSync(MAKA_BIN, ['application', 'schema'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }),
@@ -656,6 +682,28 @@ test('full Maka Host runtime e2e: tools, wake, models, session.start, sample str
       listed.tools.map((t) => t.name),
       ['Artifact', 'ArtifactData', 'ArtifactComments'],
     );
+    assert.deepEqual(
+      listed.tools.map((t) => t.parallel),
+      [false, false, false],
+    );
+
+    const imgReply = await sendDriverCommand({
+      op: 'mutate',
+      import: 'tools',
+      method: 'callTool',
+      input: {
+        name: 'Artifact',
+        arguments: { action: 'call', name: 'preview', returnImage: true },
+        sessionId: 'sess-alpha',
+        workspacePath: '/tmp/ws-alpha',
+      },
+    });
+    const imgOut = unwrapReceipt(imgReply);
+    assert.equal(imgOut.isError, false);
+    assert.deepEqual(imgOut.content, { content: [{ type: 'text', text: 'Rendered preview' }] });
+    assert.equal(imgOut.images.length, 1);
+    assert.equal(imgOut.images[0].mimeType, 'image/png');
+    assert.equal(imgOut.images[0].detail, 'high');
 
     const callReply = await sendDriverCommand({
       op: 'mutate',

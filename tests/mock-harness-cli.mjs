@@ -150,6 +150,24 @@ function handleMessage(msg) {
       });
       return;
     }
+    if (args.returnImage) {
+      send({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          content: [
+            { type: 'text', text: 'Rendered preview' },
+            {
+              type: 'image',
+              data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+              mimeType: 'image/png',
+              detail: 'high',
+            },
+          ],
+        },
+      });
+      return;
+    }
     send({
       jsonrpc: '2.0',
       id,

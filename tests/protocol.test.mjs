@@ -148,6 +148,7 @@ test('tool normalization and call result error unwrapping', () => {
       description: 'Manage artifacts',
       inputSchema: { type: 'object' },
       nestable: true,
+      parallel: false,
       presentation: TOOL_PRESENTATIONS.Artifact,
     },
     {
@@ -155,6 +156,7 @@ test('tool normalization and call result error unwrapping', () => {
       description: 'Custom',
       inputSchema: { type: 'object' },
       nestable: true,
+      parallel: false,
       presentation: 'openartifacts.open-artifacts@1/CustomTool',
     },
     {
@@ -162,6 +164,7 @@ test('tool normalization and call result error unwrapping', () => {
       description: 'Plain',
       inputSchema: { type: 'object' },
       nestable: true,
+      parallel: false,
     },
   ]);
 
@@ -312,4 +315,92 @@ test('sample input/output mapping and error classification', () => {
   assert.equal(classifySampleError('maximum context length exceeded'), 'prompt_too_large');
   assert.equal(classifySampleError('session not found'), 'session_expired');
   assert.equal(classifySampleError('no model configured'), 'unavailable');
+});
+
+test('pickServiceContract narrows service methods with least-privilege validation', async () => {
+  const {
+    AGENT_BRIDGE_METHODS,
+    DAEMON_BRIDGE_CONTRACT,
+    DAEMON_BRIDGE_METHODS,
+    DAEMON_CONTRACT,
+    DAEMON_UI_CONTRACT,
+    DAEMON_UI_METHODS,
+    pickServiceContract,
+  } = await import('../src/contracts.mjs');
+
+  assert.deepEqual(AGENT_BRIDGE_METHODS, ['models', 'sample', 'sessionCreate', 'sessionSend']);
+  assert.deepEqual(Object.keys(DAEMON_BRIDGE_CONTRACT.interface.methods), DAEMON_BRIDGE_METHODS);
+  assert.deepEqual(Object.keys(DAEMON_UI_CONTRACT.interface.methods), DAEMON_UI_METHODS);
+
+  // Bridge and UI daemon method subsets are strictly disjoint.
+  const bridgeSet = new Set(DAEMON_BRIDGE_METHODS);
+  for (const m of DAEMON_UI_METHODS) {
+    assert.equal(bridgeSet.has(m), false, 'unexpected overlap between bridge and ui daemon methods: ' + m);
+  }
+
+  assert.throws(() => pickServiceContract(DAEMON_CONTRACT, []), /at least one method/);
+  assert.throws(() => pickServiceContract(DAEMON_CONTRACT, ['missing']), /does not declare/);
+  assert.throws(() => pickServiceContract(DAEMON_CONTRACT, ['status', 'status']), /duplicate method/);
+});
+
+test('ToolProvider v1 parity: parallel flag and multimodal image extraction', () => {
+  const normalized = normalizeToolDefinitions({
+    tools: [
+      { name: 'Artifact', description: 'Manage artifacts', inputSchema: { type: 'object' } },
+      {
+        name: 'ArtifactInspect',
+        description: 'Read-only inspect',
+        inputSchema: { type: 'object' },
+        parallel: true,
+      },
+    ],
+  });
+  assert.equal(normalized[0].parallel, false);
+  assert.equal(normalized[1].parallel, true);
+
+  // Plain JSON result omits images key (zero overhead on non-image calls).
+  const plain = unwrapToolCallResult({ ok: true, id: 'art-1' });
+  assert.equal(plain.isError, false);
+  assert.equal('images' in plain, false);
+
+  // Explicit images array with data URI prefix is normalized and stripped from JSON content.
+  const withExplicit = unwrapToolCallResult({
+    ok: true,
+    note: 'captured',
+    images: [
+      { data: 'data:image/png;base64,iVBORw0KGgo=', mimeType: 'image/png', detail: 'high' },
+      { data: '', mimeType: 'image/png' },
+    ],
+  });
+  assert.equal(withExplicit.isError, false);
+  assert.deepEqual(withExplicit.content, { ok: true, note: 'captured' });
+  assert.deepEqual(withExplicit.images, [
+    { data: 'iVBORw0KGgo=', mimeType: 'image/png', detail: 'high' },
+  ]);
+
+  // MCP-style content block array extracts image blocks while keeping text blocks intact.
+  const withBlocks = unwrapToolCallResult({
+    content: [
+      { type: 'text', text: 'Slide 1 preview' },
+      { type: 'image', data: 'AAAA', mediaType: 'image/webp', detail: 'low' },
+      { type: 'image', data: 'PHN2Zz48L3N2Zz4=', mimeType: 'image/svg+xml' },
+    ],
+  });
+  assert.deepEqual(withBlocks.content, {
+    content: [
+      { type: 'text', text: 'Slide 1 preview' },
+      { type: 'image', data: 'PHN2Zz48L3N2Zz4=', mimeType: 'image/svg+xml' },
+    ],
+  });
+  assert.deepEqual(withBlocks.images, [
+    { data: 'AAAA', mimeType: 'image/webp', detail: 'low' },
+  ]);
+
+  // Ultra thinking level is accepted in sample.create.
+  const ultraSample = buildMakaSampleInput({
+    tier: 'complex',
+    effort: 'ultra',
+    turns: [{ role: 'user', content: 'Analyze deeply' }],
+  });
+  assert.equal(ultraSample.thinkingLevel, 'ultra');
 });

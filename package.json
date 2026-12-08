@@ -1,6 +1,6 @@
 {
   "name": "maka-open-artifacts",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Open Artifacts community plugin for Maka (tools, live wake/sampling bridge, and Stage viewer)",

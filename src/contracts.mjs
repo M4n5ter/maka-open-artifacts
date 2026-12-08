@@ -1,5 +1,28 @@
 export const PACKAGE_ID = 'community.open-artifacts';
 
+export const AGENT_BRIDGE_METHODS = Object.freeze([
+  'models',
+  'sample',
+  'sessionCreate',
+  'sessionSend',
+]);
+
+export const DAEMON_BRIDGE_METHODS = Object.freeze([
+  'bridgeEvents',
+  'replyRpc',
+  'sendSampleDelta',
+  'returnInbox',
+]);
+
+export const DAEMON_UI_METHODS = Object.freeze([
+  'listArtifacts',
+  'openView',
+  'uiEvents',
+  'reportUiCap',
+  'replyOpen',
+  'shellCommand',
+]);
+
 export const TOOLS_CONFIGURATION_SCHEMA = {
   type: 'object',
   properties: {
@@ -89,7 +112,7 @@ export const BRIDGE_CONFIGURATION_SCHEMA = {
     },
     complexThinkingLevel: {
       type: 'string',
-      enum: ['least', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+      enum: ['least', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
       title: 'Complex Tier Thinking',
       default: 'high',
     },
@@ -116,6 +139,34 @@ function serviceMethod(mode, input = ANY_OBJECT, output = ANY_VALUE) {
   };
 }
 
+export function pickServiceContract(contract, methods) {
+  if (!contract || !contract.interface || contract.interface.kind !== 'service') {
+    throw new Error(`Contract "${contract && contract.name}" is not a service contract.`);
+  }
+  if (!Array.isArray(methods) || methods.length === 0) {
+    throw new Error(`pickServiceContract("${contract.name}") requires at least one method.`);
+  }
+  const seen = new Set();
+  const entries = [];
+  for (const name of methods) {
+    if (seen.has(name)) {
+      throw new Error(`pickServiceContract("${contract.name}") received duplicate method "${name}".`);
+    }
+    if (!Object.hasOwn(contract.interface.methods, name) || !contract.interface.methods[name]) {
+      throw new Error(`Contract "${contract.name}" does not declare method "${name}".`);
+    }
+    seen.add(name);
+    entries.push([name, contract.interface.methods[name]]);
+  }
+  return {
+    ...contract,
+    interface: {
+      kind: 'service',
+      methods: Object.fromEntries(entries),
+    },
+  };
+}
+
 export const DAEMON_CONTRACT = {
   name: 'openartifacts.Daemon',
   version: 1,
@@ -137,6 +188,9 @@ export const DAEMON_CONTRACT = {
     },
   },
 };
+
+export const DAEMON_BRIDGE_CONTRACT = pickServiceContract(DAEMON_CONTRACT, DAEMON_BRIDGE_METHODS);
+export const DAEMON_UI_CONTRACT = pickServiceContract(DAEMON_CONTRACT, DAEMON_UI_METHODS);
 
 export const BRIDGE_CONTRACT = {
   name: 'openartifacts.Bridge',

@@ -27,6 +27,7 @@ export const FALLBACK_TOOL_DEFINITIONS = [
       additionalProperties: true,
     },
     nestable: true,
+    parallel: false,
     presentation: TOOL_PRESENTATIONS.Artifact,
   },
   {
@@ -37,6 +38,7 @@ export const FALLBACK_TOOL_DEFINITIONS = [
       additionalProperties: true,
     },
     nestable: true,
+    parallel: false,
     presentation: TOOL_PRESENTATIONS.ArtifactData,
   },
   {
@@ -47,6 +49,7 @@ export const FALLBACK_TOOL_DEFINITIONS = [
       additionalProperties: true,
     },
     nestable: true,
+    parallel: false,
     presentation: TOOL_PRESENTATIONS.ArtifactComments,
   },
 ];
@@ -237,21 +240,91 @@ export function normalizeToolDefinitions(rawList) {
       description,
       inputSchema,
       nestable: item.nestable !== false,
+      parallel: item.parallel === true,
       ...(presentation ? { presentation } : {}),
     });
   }
   return out;
 }
 
+const SUPPORTED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif']);
+const VALID_IMAGE_DETAILS = new Set(['auto', 'low', 'high', 'original']);
+const DATA_URL_BASE64_RE = /^data:([^;,]+);base64,(.+)$/is;
+
+function normalizeToolImage(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rawData = typeof raw.data === 'string' ? raw.data.trim() : '';
+  let mimeType =
+    typeof raw.mimeType === 'string'
+      ? raw.mimeType.trim()
+      : typeof raw.mediaType === 'string'
+        ? raw.mediaType.trim()
+        : '';
+  let data = rawData;
+  const dataUrlMatch = DATA_URL_BASE64_RE.exec(rawData);
+  if (dataUrlMatch) {
+    if (!mimeType) mimeType = dataUrlMatch[1].trim();
+    data = dataUrlMatch[2].trim();
+  }
+  mimeType = mimeType.toLowerCase();
+  if (!data || !SUPPORTED_IMAGE_MIMES.has(mimeType)) return null;
+  const detail =
+    typeof raw.detail === 'string' && VALID_IMAGE_DETAILS.has(raw.detail) ? raw.detail : undefined;
+  return detail ? { data, mimeType, detail } : { data, mimeType };
+}
+
 export function unwrapToolCallResult(result) {
-  if (result && typeof result === 'object' && !Array.isArray(result)) {
-    const isError =
-      result.isError === true ||
-      result.is_error === true ||
-      (result.error !== undefined && result.error !== null);
+  if (!result || typeof result !== 'object' || Array.isArray(result)) {
+    return { content: result ?? null, isError: false };
+  }
+  const isError =
+    result.isError === true ||
+    result.is_error === true ||
+    (result.error !== undefined && result.error !== null);
+
+  const images = [];
+  let strippedTopImages = false;
+  if (Array.isArray(result.images)) {
+    for (const entry of result.images) {
+      const normalized = normalizeToolImage(entry);
+      if (normalized) {
+        images.push(normalized);
+        strippedTopImages = true;
+      }
+    }
+  }
+
+  let strippedContentBlocks = false;
+  let remainingBlocks = null;
+  if (Array.isArray(result.content)) {
+    remainingBlocks = [];
+    for (const block of result.content) {
+      if (block && typeof block === 'object' && block.type === 'image') {
+        const normalized = normalizeToolImage(block);
+        if (normalized) {
+          images.push(normalized);
+          strippedContentBlocks = true;
+          continue;
+        }
+      }
+      remainingBlocks.push(block);
+    }
+  }
+
+  if (images.length === 0) {
     return { content: result, isError };
   }
-  return { content: result ?? null, isError: false };
+
+  const sanitized = {};
+  for (const [key, value] of Object.entries(result)) {
+    if (key === 'images' && strippedTopImages) continue;
+    if (key === 'content' && strippedContentBlocks) {
+      sanitized.content = remainingBlocks;
+      continue;
+    }
+    sanitized[key] = value;
+  }
+  return { content: sanitized, isError, images };
 }
 
 export function extractArtifactId(uriOrId) {
